@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>五子棋对战</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f1e8;
+    --panel: #ffffff;
+    --ink: #2b2b2b;
+    --muted: #8a857c;
+    --accent: #d97742;
+    --accent-2: #3a7d5c;
+    --board-bg: #e6c78f;
+    --line: #7a5c34;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 20% 20%, #faf6ee, #ece5d3);
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    padding: 24px;
+  }
+
+  .app {
+    display: flex;
+    gap: 28px;
+    background: var(--panel);
+    padding: 28px;
+    border-radius: 20px;
+    box-shadow: 0 20px 60px rgba(80, 60, 30, 0.18), 0 2px 8px rgba(0,0,0,0.06);
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+  }
+
+  .board-wrap {
+    position: relative;
+  }
+
+  canvas {
+    display: block;
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 1px rgba(122, 92, 52, 0.35), 0 6px 18px rgba(0,0,0,0.12);
+    cursor: pointer;
+  }
+
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 248px;
+  }
+
+  h1 {
+    font-size: 24px;
+    letter-spacing: 2px;
+    font-weight: 700;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: -8px;
+  }
+
+  .status {
+    background: #f7f3ea;
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-size: 15px;
+    text-align: center;
+    font-weight: 600;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .stone-dot {
+    width: 20px; height: 20px; border-radius: 50%;
+    display: inline-block;
+    box-shadow: inset -3px -3px 5px rgba(0,0,0,0.35);
+  }
+  .stone-dot.black { background: radial-gradient(circle at 35% 30%, #5c5c5c, #000); }
+  .stone-dot.white { background: radial-gradient(circle at 35% 30%, #ffffff, #d8d8d8); }
+
+  .scoreboard {
+    display: flex;
+    gap: 10px;
+  }
+  .score-card {
+    flex: 1;
+    border-radius: 12px;
+    padding: 12px;
+    text-align: center;
+    background: #f7f3ea;
+  }
+  .score-card .label { font-size: 13px; color: var(--muted); }
+  .score-card .num { font-size: 26px; font-weight: 700; margin-top: 2px; }
+
+  .mode-switch {
+    display: flex;
+    background: #eee8db;
+    border-radius: 10px;
+    padding: 4px;
+  }
+  .mode-switch button {
+    flex: 1;
+    border: none;
+    background: transparent;
+    padding: 8px;
+    border-radius: 8px;
+    font-size: 14px;
+    cursor: pointer;
+    color: var(--muted);
+    transition: all .15s;
+  }
+  .mode-switch button.active {
+    background: #fff;
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+  }
+
+  .actions {
+    display: flex;
+    gap: 10px;
+  }
+  .actions button {
+    flex: 1;
+    border: none;
+    padding: 10px;
+    border-radius: 10px;
+    font-size: 14px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: transform .05s, box-shadow .15s;
+  }
+  .actions button:active { transform: translateY(1px); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { box-shadow: 0 4px 12px rgba(217,119,66,0.4); }
+  .btn-ghost { background: #eee8db; color: var(--ink); }
+  .btn-ghost:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+
+  .hint {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .net-panel {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .net-panel.visible { display: flex; }
+  .net-tip {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+  .net-box {
+    background: #f7f3ea;
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .net-title { font-size: 13px; font-weight: 700; }
+  .net-box textarea {
+    width: 100%;
+    height: 60px;
+    resize: vertical;
+    border-radius: 8px;
+    border: 1px solid #ddd4c2;
+    padding: 6px 8px;
+    font-size: 11px;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    background: #fff;
+    color: #555;
+    box-sizing: border-box;
+  }
+  .net-box textarea:focus { outline: none; border-color: var(--accent); }
+  .net-status {
+    font-size: 12px;
+    line-height: 1.5;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #f2ece0;
+    color: #6b6250;
+    text-align: center;
+    min-height: 34px;
+  }
+  .net-status.ok { background: #e3f2ea; color: #2e7d4f; }
+  .net-status.err { background: #fdecea; color: #b03a2e; }
+  .net-code {
+    font-size: 28px;
+    letter-spacing: 8px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--accent);
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  .net-box input {
+    width: 100%;
+    border-radius: 8px;
+    border: 1px solid #ddd4c2;
+    padding: 10px;
+    font-size: 16px;
+    letter-spacing: 4px;
+    text-align: center;
+    background: #fff;
+    color: var(--ink);
+    box-sizing: border-box;
+    text-transform: uppercase;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  .net-box input:focus { outline: none; border-color: var(--accent); }
+  .net-box button {
+    border: none;
+    padding: 10px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform .05s, box-shadow .15s;
+  }
+  .net-box button:active { transform: translateY(1px); }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row button { flex: 1; }
+</style>
+</head>
+<body>
+  <div class="app">
+    <div class="board-wrap">
+      <canvas id="board" width="620" height="620"></canvas>
+    </div>
+
+    <div class="panel">
+      <div>
+        <h1>五子棋</h1>
+        <div class="subtitle">Gomoku · 连五即胜</div>
+      </div>
+
+      <div class="status" id="status">
+        <span class="stone-dot black"></span>
+        <span id="statusText">黑方落子</span>
+      </div>
+
+      <div class="scoreboard">
+        <div class="score-card">
+          <div class="label">黑方</div>
+          <div class="num" id="blackScore">0</div>
+        </div>
+        <div class="score-card">
+          <div class="label">白方</div>
+          <div class="num" id="whiteScore">0</div>
+        </div>
+      </div>
+
+      <div class="mode-switch" id="modeSwitch">
+        <button data-mode="pvp" class="active">双人对战</button>
+        <button data-mode="pve">人机对战</button>
+        <button data-mode="net">联网对战</button>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" id="restartBtn">重新开始</button>
+      </div>
+
+      <div class="net-panel" id="netPanel">
+        <div class="net-tip">两人输入同一个 6 位联机码即可自动匹配，黑白随机分配。</div>
+        <div class="net-box">
+          <div class="net-title">输入联机码进入房间</div>
+          <input id="roomCodeInput" maxlength="6" placeholder="输入 6 位联机码" autocomplete="off">
+          <div class="btn-row">
+            <button class="btn-ghost" id="randBtn">随机</button>
+            <button class="btn-primary" id="joinBtn">进入房间</button>
+          </div>
+        </div>
+        <div class="net-status" id="netStatus">未连接</div>
+        <div class="net-box">
+          <button class="btn-ghost" id="netDisconnectBtn">离开房间</button>
+        </div>
+      </div>
+
+      <div class="hint" id="hint">
+        黑棋先行，点击棋盘交叉点落子。<br>
+        横、竖、斜任一方向连成五子即获胜。
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  const SIZE = 15;
+  const PAD = 30;
+  const CELL = (620 - PAD * 2) / (SIZE - 1);
+  const EMPTY = 0, BLACK = 1, WHITE = 2;
+
+  const canvas = document.getElementById('board');
+  const ctx = canvas.getContext('2d');
+  const statusText = document.getElementById('statusText');
+  const statusEl = document.getElementById('status');
+  const blackScoreEl = document.getElementById('blackScore');
+  const whiteScoreEl = document.getElementById('whiteScore');
+  const hintEl = document.getElementById('hint');
+
+  let board = [];
+  let current = BLACK;          // 黑棋先行
+  let history = [];             // 落子历史，用于平局判断
+  let gameOver = false;
+  let winLine = null;           // 获胜五子坐标
+  let lastMove = null;
+  let mode = 'pvp';             // pvp: 双人, pve: 人机
+  let aiThinking = false;
+  let blackWins = 0, whiteWins = 0;
+  let nextFirst = BLACK;        // 下一局先手颜色，默认黑先
+
+  // ---- 联网对战状态 ----
+  let mqttClient = null;
+  let myClientId = null;
+  let roomCode = null;
+  let connected = false;
+  let myColor = null;          // BLACK / WHITE / null(未匹配)
+
+  function resetBoard() {
+    board = Array.from({ length: SIZE }, () => Array(SIZE).fill(EMPTY));
+    history = [];
+    current = nextFirst;
+    gameOver = false;
+    winLine = null;
+    lastMove = null;
+    aiThinking = false;
+    updateStatus();
+    draw();
+  }
+
+  function updateStatus() {
+    const dot = statusEl.querySelector('.stone-dot');
+    if (gameOver) {
+      if (winLine) {
+        const winner = board[winLine[0][0]][winLine[0][1]];
+        dot.className = 'stone-dot ' + (winner === BLACK ? 'black' : 'white');
+        if (mode === 'net' && connected && myColor != null) {
+          statusText.textContent = (winner === myColor) ? '你赢了！' : '对方获胜';
+        } else {
+          const name = winner === BLACK ? '黑方' : '白方';
+          statusText.textContent = name + '获胜！';
+        }
+      } else {
+        statusText.textContent = '平局';
+      }
+      return;
+    }
+    if (mode === 'net' && connected && myColor != null) {
+      dot.className = 'stone-dot ' + (current === BLACK ? 'black' : 'white');
+      statusText.textContent = (current === myColor) ? '轮到你落子' : '等待对方落子';
+      return;
+    }
+    const name = current === BLACK ? '黑方' : '白方';
+    statusText.textContent = name + '落子';
+    dot.className = 'stone-dot ' + (current === BLACK ? 'black' : 'white');
+  }
+
+  function inBounds(r, c) {
+    return r >= 0 && r < SIZE && c >= 0 && c < SIZE;
+  }
+
+  // 判断在 (r,c) 落子后是否连成五子，返回获胜五子坐标数组或 null
+  function checkWin(r, c, player) {
+    const dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
+    for (const [dx, dy] of dirs) {
+      const line = [[r, c]];
+      let nr = r + dx, nc = c + dy;
+      while (inBounds(nr, nc) && board[nr][nc] === player) {
+        line.push([nr, nc]);
+        nr += dx; nc += dy;
+      }
+      nr = r - dx; nc = c - dy;
+      while (inBounds(nr, nc) && board[nr][nc] === player) {
+        line.unshift([nr, nc]);
+        nr -= dx; nc -= dy;
+      }
+      if (line.length >= 5) return line;
+    }
+    return null;
+  }
+
+  function placeStone(r, c, player) {
+    if (gameOver || board[r][c] !== EMPTY) return false;
+    board[r][c] = player;
+    history.push({ r, c, player });
+    lastMove = { r, c };
+    const line = checkWin(r, c, player);
+    if (line) {
+      gameOver = true;
+      winLine = line;
+      if (player === BLACK) blackWins++;
+      else whiteWins++;
+      nextFirst = (player === BLACK) ? WHITE : BLACK;  // 上一局输方下一局先下
+      updateScore();
+    } else if (history.length === SIZE * SIZE) {
+      gameOver = true;
+      winLine = null;
+    }
+    current = (player === BLACK) ? WHITE : BLACK;
+    updateStatus();
+    draw();
+    return true;
+  }
+
+  function updateScore() {
+    blackScoreEl.textContent = blackWins;
+    whiteScoreEl.textContent = whiteWins;
+  }
+
+  // ---- 绘图 ----
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 棋盘背景
+    const bg = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    bg.addColorStop(0, '#eecf9b');
+    bg.addColorStop(1, '#dbb46c');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 网格线
+    ctx.strokeStyle = '#7a5c34';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < SIZE; i++) {
+      const pos = PAD + i * CELL;
+      ctx.beginPath();
+      ctx.moveTo(PAD, pos);
+      ctx.lineTo(PAD + (SIZE - 1) * CELL, pos);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(pos, PAD);
+      ctx.lineTo(pos, PAD + (SIZE - 1) * CELL);
+      ctx.stroke();
+    }
+
+    // 星位点
+    const stars = [[7, 7], [3, 3], [3, 11], [11, 3], [11, 11]];
+    ctx.fillStyle = '#7a5c34';
+    for (const [r, c] of stars) {
+      ctx.beginPath();
+      ctx.arc(PAD + c * CELL, PAD + r * CELL, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 棋子
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        if (board[r][c] !== EMPTY) drawStone(r, c, board[r][c]);
+      }
+    }
+
+    // 最后落子标记
+    if (lastMove && !gameOver) {
+      drawMarker(lastMove.r, lastMove.c);
+    }
+
+    // 获胜连线高亮
+    if (winLine) {
+      const [fr, fc] = winLine[0];
+      const [lr, lc] = winLine[winLine.length - 1];
+      ctx.strokeStyle = 'rgba(220, 40, 40, 0.9)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(PAD + fc * CELL, PAD + fr * CELL);
+      ctx.lineTo(PAD + lc * CELL, PAD + lr * CELL);
+      ctx.stroke();
+    }
+  }
+
+  function drawStone(r, c, player) {
+    const x = PAD + c * CELL;
+    const y = PAD + r * CELL;
+    const radius = CELL * 0.42;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.35)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetX = 1;
+    ctx.shadowOffsetY = 2;
+    const g = ctx.createRadialGradient(x - radius * 0.3, y - radius * 0.35, radius * 0.1, x, y, radius);
+    if (player === BLACK) {
+      g.addColorStop(0, '#5a5a5a');
+      g.addColorStop(1, '#0a0a0a');
+    } else {
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(1, '#c9c9c9');
+    }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawMarker(r, c) {
+    const x = PAD + c * CELL;
+    const y = PAD + r * CELL;
+    ctx.strokeStyle = board[r][c] === BLACK ? '#ff6b6b' : '#e74c3c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, CELL * 0.16, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  function drawHover(r, c) {
+    draw();
+    if (gameOver || aiThinking || r < 0) return;
+    if (board[r][c] !== EMPTY) return;
+    const x = PAD + c * CELL;
+    const y = PAD + r * CELL;
+    ctx.globalAlpha = 0.4;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, CELL * 0.42);
+    if (current === BLACK) {
+      g.addColorStop(0, '#333');
+      g.addColorStop(1, '#000');
+    } else {
+      g.addColorStop(0, '#fff');
+      g.addColorStop(1, '#ccc');
+    }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, CELL * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // ---- 交互 ----
+  function gridFromEvent(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+    const c = Math.round((x - PAD) / CELL);
+    const r = Math.round((y - PAD) / CELL);
+    if (!inBounds(r, c)) return null;
+    const dx = Math.abs(x - (PAD + c * CELL));
+    const dy = Math.abs(y - (PAD + r * CELL));
+    if (dx > CELL * 0.45 || dy > CELL * 0.45) return null;
+    return { r, c };
+  }
+
+  canvas.addEventListener('click', (e) => {
+    if (aiThinking || gameOver) return;
+    const pos = gridFromEvent(e);
+    if (!pos) return;
+    if (mode === 'pve' && current === WHITE) return; // 机器回合，等待
+    if (mode === 'net') {
+      if (!connected || myColor == null || current !== myColor) return;
+      placeStone(pos.r, pos.c, myColor);
+      sendMsg({ type: 'move', r: pos.r, c: pos.c });
+      return;
+    }
+    placeStone(pos.r, pos.c, current);
+    if (mode === 'pve' && !gameOver && current === WHITE) {
+      aiMove();
+    }
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (aiThinking || gameOver) return;
+    if (mode === 'net' && (!connected || myColor == null || current !== myColor)) { draw(); return; }
+    const pos = gridFromEvent(e);
+    if (pos && board[pos.r][pos.c] === EMPTY) {
+      drawHover(pos.r, pos.c);
+    } else {
+      draw();
+    }
+  });
+
+  canvas.addEventListener('mouseleave', draw);
+
+  // ---- 简单 AI（贪心打分）----
+  function lineScore(r, c, dx, dy, player) {
+    let count = 1;
+    let open = 0;
+    let blocked = 0;
+    // 正方向
+    let nr = r + dx, nc = c + dy;
+    while (inBounds(nr, nc) && board[nr][nc] === player) { count++; nr += dx; nc += dy; }
+    if (inBounds(nr, nc) && board[nr][nc] === EMPTY) open++;
+    else if (inBounds(nr, nc) && board[nr][nc] !== player) blocked++;
+    else open++; // 边界视为开放
+    // 反方向
+    nr = r - dx; nc = c - dy;
+    while (inBounds(nr, nc) && board[nr][nc] === player) { count++; nr -= dx; nc -= dy; }
+    if (inBounds(nr, nc) && board[nr][nc] === EMPTY) open++;
+    else if (inBounds(nr, nc) && board[nr][nc] !== player) blocked++;
+    else open++;
+
+    if (count >= 5) return 1000000;
+    if (blocked >= 2) return 0; // 两端都被堵死
+    switch (count) {
+      case 4: return open === 2 ? 100000 : (open === 1 ? 20000 : 0);
+      case 3: return open === 2 ? 6000 : (open === 1 ? 1200 : 0);
+      case 2: return open === 2 ? 400 : (open === 1 ? 80 : 0);
+      case 1: return open === 2 ? 20 : (open === 1 ? 4 : 0);
+      default: return 0;
+    }
+  }
+
+  function pointScore(r, c, player) {
+    let total = 0;
+    const dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
+    for (const [dx, dy] of dirs) total += lineScore(r, c, dx, dy, player);
+    return total;
+  }
+
+  function aiMove() {
+    aiThinking = true;
+    hintEl.textContent = '电脑思考中…';
+    setTimeout(() => {
+      const me = WHITE, foe = BLACK;
+      let bestScore = -1;
+      let best = null;
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          if (board[r][c] !== EMPTY) continue;
+          if (!hasNeighbor(r, c)) continue;
+          const attack = pointScore(r, c, me);
+          const defend = pointScore(r, c, foe);
+          // 防守略加权：优先堵对手，同时兼顾进攻
+          const score = attack * 1.0 + defend * 1.1
+            + (14 - Math.abs(r - 7)) * 0.5 + (14 - Math.abs(c - 7)) * 0.5;
+          if (score > bestScore) {
+            bestScore = score;
+            best = { r, c };
+          }
+        }
+      }
+      if (best) {
+        placeStone(best.r, best.c, me);
+      }
+      aiThinking = false;
+      hintEl.textContent = '轮到你落子，点击棋盘交叉点落子。';
+    }, 350);
+  }
+
+  function hasNeighbor(r, c) {
+    for (let dr = -2; dr <= 2; dr++) {
+      for (let dc = -2; dc <= 2; dc++) {
+        const nr = r + dr, nc = c + dc;
+        if (inBounds(nr, nc) && board[nr][nc] !== EMPTY) return true;
+      }
+    }
+    return false;
+  }
+
+  // ---- 联网对战（MQTT，两人输入同一联机码自动匹配，黑白随机）----
+  const netPanel = document.getElementById('netPanel');
+  const netStatusEl = document.getElementById('netStatus');
+  const roomCodeInputEl = document.getElementById('roomCodeInput');
+
+  let opponentId = null;      // 对手的 clientId
+  let lastSeen = new Map();   // clientId -> 最近心跳时间
+  let heartbeatTimer = null;
+
+  function setNetStatus(msg, cls) {
+    netStatusEl.textContent = msg;
+    netStatusEl.className = 'net-status' + (cls ? ' ' + cls : '');
+  }
+
+  function genRoomCode() {
+    const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    let s = '';
+    for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+    return s;
+  }
+
+  function connectBroker() {
+    return new Promise((resolve, reject) => {
+      if (typeof mqtt === 'undefined') { reject(new Error('信令库未加载，请联网后重试')); return; }
+      const brokers = [
+        'wss://broker.emqx.io:8084/mqtt',
+        'wss://broker.hivemq.com:8884/mqtt'
+      ];
+      let idx = 0;
+      (function attempt() {
+        if (idx >= brokers.length) { reject(new Error('无法连接信令服务器')); return; }
+        const url = brokers[idx++];
+        const c = mqtt.connect(url, { clientId: myClientId, keepalive: 30, clean: true, connectTimeout: 8000 });
+        let settled = false;
+        const timer = setTimeout(() => { if (settled) return; settled = true; try { c.end(true); } catch {} attempt(); }, 9000);
+        c.on('connect', () => { if (settled) return; settled = true; clearTimeout(timer); resolve(c); });
+        c.on('error', () => { if (settled) return; settled = true; clearTimeout(timer); try { c.end(true); } catch {} attempt(); });
+      })();
+    });
+  }
+
+  function publish(obj) {
+    if (mqttClient && mqttClient.connected && roomCode) {
+      mqttClient.publish('gomoku6/' + roomCode, JSON.stringify(Object.assign({ from: myClientId }, obj)), { qos: 1 });
+    }
+  }
+
+  function sendMsg(obj) { publish(obj); }
+
+  // 两人的 clientId 都是随机生成的，排序后小者执黑、大者执白，双方计算结果一致 → 黑白随机
+  function assignColors(idA, idB) {
+    const sorted = [idA, idB].sort();
+    myColor = (sorted[0] === myClientId) ? BLACK : WHITE;
+  }
+
+  function beginMatch(peerId) {
+    opponentId = peerId;
+    assignColors(myClientId, peerId);
+    connected = true;
+    nextFirst = BLACK;          // 新对局，黑先
+    resetBoard();
+    const myName = myColor === BLACK ? '黑' : '白';
+    setNetStatus('已匹配！你执' + myName + (myColor === BLACK ? '，你先落子' : '，等待对方落子'), 'ok');
+    hintEl.textContent = '你执' + myName + '。横、竖、斜任一方向连成五子即获胜。';
+  }
+
+  function onPeerLeave() {
+    if (opponentId === null) return;
+    lastSeen.delete(opponentId);
+    opponentId = null;
+    connected = false;
+    myColor = null;
+    setNetStatus('对方已离开，等待新对手加入…', 'err');
+    resetBoard();
+  }
+
+  function onMessage(payloadStr) {
+    let msg;
+    try { msg = JSON.parse(payloadStr); } catch { return; }
+    if (!msg.from || msg.from === myClientId) return;
+    switch (msg.type) {
+      case 'hello':
+        lastSeen.set(msg.from, Date.now());
+        if (opponentId === null && !connected) beginMatch(msg.from);
+        break;
+      case 'bye':
+        if (msg.from === opponentId) onPeerLeave();
+        break;
+      case 'move':
+        if (connected && msg.from === opponentId && !gameOver && board[msg.r] && board[msg.r][msg.c] === EMPTY) {
+          placeStone(msg.r, msg.c, (myColor === BLACK) ? WHITE : BLACK);
+        }
+        break;
+      case 'restart':
+        resetBoard();
+        break;
+    }
+  }
+
+  function startHeartbeat() {
+    stopHeartbeat();
+    heartbeatTimer = setInterval(() => {
+      publish({ type: 'hello' });
+      const now = Date.now();
+      for (const [id, t] of lastSeen) {
+        if (now - t > 9000) {
+          lastSeen.delete(id);
+          if (id === opponentId) onPeerLeave();
+        }
+      }
+    }, 3000);
+  }
+
+  function stopHeartbeat() {
+    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+  }
+
+  async function enterRoom() {
+    const code = roomCodeInputEl.value.trim().toUpperCase();
+    if (!code || code.length !== 6) { setNetStatus('请输入 6 位联机码', 'err'); return; }
+    disconnectNet();
+    roomCode = code;
+    myClientId = 'p' + Math.random().toString(36).slice(2, 12);
+    setNetStatus('正在进入房间 ' + code + ' …');
+    try {
+      mqttClient = await connectBroker();
+      mqttClient.on('message', (t, p) => onMessage(p.toString()));
+      mqttClient.on('close', () => {
+        if (connected) { connected = false; myColor = null; setNetStatus('连接已断开', 'err'); updateStatus(); }
+        opponentId = null;
+      });
+      mqttClient.subscribe('gomoku6/' + roomCode, { qos: 1 }, (err) => {
+        if (err) { setNetStatus('进入房间失败：' + err.message, 'err'); return; }
+        startHeartbeat();
+        setNetStatus('已进入房间 ' + roomCode + '，等待对手加入…');
+        publish({ type: 'hello' });
+      });
+    } catch (err) {
+      setNetStatus('连接失败：' + err.message, 'err');
+    }
+  }
+
+  function disconnectNet() {
+    stopHeartbeat();
+    if (mqttClient) {
+      try { if (mqttClient.connected) publish({ type: 'bye' }); } catch {}
+      try { mqttClient.end(true); } catch {}
+      mqttClient = null;
+    }
+    connected = false; myColor = null; opponentId = null; roomCode = null;
+    lastSeen.clear();
+    roomCodeInputEl.value = '';
+  }
+
+  document.getElementById('randBtn').addEventListener('click', () => {
+    roomCodeInputEl.value = genRoomCode();
+  });
+  document.getElementById('joinBtn').addEventListener('click', enterRoom);
+  document.getElementById('netDisconnectBtn').addEventListener('click', () => { disconnectNet(); setNetStatus('未连接'); resetBoard(); });
+
+  // ---- 按钮 ----
+  document.getElementById('restartBtn').addEventListener('click', () => {
+    if (mode === 'net' && connected) sendMsg({ type: 'restart' });
+    resetBoard();
+    const first = current === BLACK ? '黑' : '白';
+    hintEl.textContent = first + '方先落子。横、竖、斜任一方向连成五子即获胜。';
+    if (mode === 'pve' && current === WHITE) aiMove();
+  });
+
+  document.getElementById('modeSwitch').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    mode = btn.dataset.mode;
+    document.querySelectorAll('#modeSwitch button').forEach(b => b.classList.toggle('active', b === btn));
+    disconnectNet();
+    nextFirst = BLACK;          // 切换模式后重置为先黑
+    netPanel.classList.toggle('visible', mode === 'net');
+    resetBoard();
+    if (mode === 'pve') {
+      hintEl.textContent = '人机对战：你执黑，电脑执白；上一局输方下一局先下。';
+    } else if (mode === 'net') {
+      hintEl.textContent = '联网对战：两人输入同一个 6 位联机码即可自动匹配，黑白随机分配。';
+    } else {
+      hintEl.textContent = '第一局黑棋先行，之后上一局输方先落子。横、竖、斜任一方向连成五子即获胜。';
+    }
+  });
+
+  resetBoard();
+})();
+</script>
+</body>
+</html>
